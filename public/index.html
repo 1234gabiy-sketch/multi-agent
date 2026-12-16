@@ -55,8 +55,8 @@ button.addEventListener("click",async()=>{
     document.querySelector("#output").classList.remove("hidden");
     document.querySelector("#summary").textContent=data.status.toUpperCase()+" · "+data.attempts+"/3 tentativas";
     document.querySelector("#result").textContent=data.result;
-    document.querySelector("#details").textContent=JSON.stringify({plan:data.plan,verdict:data.verdict,fallback:data.fallback},null,2);
-    status.textContent="Processo terminado.";
+    document.querySelector("#details").textContent=JSON.stringify({plan:data.plan,verdict:data.verdict,fallback:data.fallback,errors:data.errors||[]},null,2);
+    status.textContent=data.status==="accepted"?"Resultado aprovado pela Fiscal.":data.status==="review-required"?"Resultado gerado, mas não validado pela Fiscal.":"Falha: consulta os detalhes técnicos.";
   }catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
 });
