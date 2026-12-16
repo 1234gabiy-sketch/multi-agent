@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10131b">
+  <title>MEGAZORD // Multi-Agent</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#10131b;color:#edf1f7}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#24324b 0,transparent 42%),#10131b}
+    main{max-width:900px;margin:auto;padding:48px 20px}.tag{color:#8ba9ff;font-size:12px;letter-spacing:.2em}
+    h1{font-size:clamp(36px,8vw,64px);margin:10px 0}.sub{color:#aab5c7;margin-bottom:32px}
+    .agents{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:26px 0}
+    .agent,.panel{background:#191f2c;border:1px solid #303b50;border-radius:14px;padding:18px}
+    .agent b{display:block;margin-bottom:6px}.agent small{color:#9eabc0}
+    textarea{width:100%;min-height:150px;resize:vertical;background:#0d1119;color:#fff;border:1px solid #39465e;border-radius:12px;padding:16px;font:inherit}
+    button{margin-top:12px;background:#7695ff;color:#081020;border:0;border-radius:10px;padding:13px 22px;font-weight:800;cursor:pointer}
+    button:disabled{opacity:.5;cursor:wait}.status{color:#aab5c7;margin-left:12px}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d1119;border-radius:10px;padding:16px;min-height:80px}
+    .hidden{display:none}.foot{color:#718096;font-size:12px;margin-top:24px}
+    @media(max-width:620px){.agents{grid-template-columns:1fr}}
+  </style>
+</head>
+<body><main>
+  <div class="tag">AUTONOMOUS WORKFLOW // MAX 3 ITERATIONS</div>
+  <h1>MEGAZORD<span style="color:#7695ff">.</span></h1>
+  <p class="sub">Chefe planeia. Especialista constrói. Fiscal decide. Sem loops infinitos.</p>
+  <section class="agents">
+    <div class="agent"><b>01 / CHEFE</b><small>Decompõe o pedido em JSON.</small></div>
+    <div class="agent"><b>02 / ESPECIALISTA</b><small>Gera o resultado solicitado.</small></div>
+    <div class="agent"><b>03 / FISCAL</b><small>Regra da Banana Torta (~70%).</small></div>
+  </section>
+  <section class="panel">
+    <label for="task"><b>Pedido para o Megazord</b></label>
+    <textarea id="task" maxlength="12000" placeholder="Descreve o que queres construir..."></textarea>
+    <button id="run">EXECUTAR MEGAZORD</button><span class="status" id="status" aria-live="polite"></span>
+  </section>
+  <section id="output" class="panel hidden" style="margin-top:18px">
+    <b id="summary">Resultado</b><pre id="result"></pre>
+    <details><summary>Plano e avaliação fiscal</summary><pre id="details"></pre></details>
+  </section>
+  <p class="foot">As chaves de API nunca são enviadas para o browser. Máximo de 3 tentativas por pedido.</p>
+</main>
+<script>
+const button=document.querySelector("#run"),status=document.querySelector("#status");
+button.addEventListener("click",async()=>{
+  const task=document.querySelector("#task").value.trim();
+  if(!task){status.textContent="Escreve um pedido primeiro.";return;}
+  button.disabled=true;status.textContent="Os agentes estão a trabalhar...";
+  document.querySelector("#output").classList.add("hidden");
+  try{
+    const response=await fetch("/api/run",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({task})});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Falha no servidor.");
+    document.querySelector("#output").classList.remove("hidden");
+    document.querySelector("#summary").textContent=data.status.toUpperCase()+" · "+data.attempts+"/3 tentativas";
+    document.querySelector("#result").textContent=data.result;
+    document.querySelector("#details").textContent=JSON.stringify({plan:data.plan,verdict:data.verdict,fallback:data.fallback},null,2);
+    status.textContent="Processo terminado.";
+  }catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
+});
+</script></body></html>
