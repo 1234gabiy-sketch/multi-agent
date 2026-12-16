@@ -87,7 +87,7 @@ async function specialist(plan, previous = "", feedback = "") {
 
 async function inspector(plan, result) {
   const raw = await callModel([
-    { role: "system", content: "És a IA Fiscal. Aplica a Regra da Banana Torta: aceita se o resultado for maioritariamente funcional e cumprir aproximadamente 70% dos critérios. Rejeita apenas se estiver partido, vazio, inseguro ou totalmente errado. Responde APENAS JSON válido: {"accepted":boolean,"score":number,"reason":"string","fixes":["string"]}. Não exijas perfeição." },
+    { role: "system", content: `És a IA Fiscal. Aplica a Regra da Banana Torta: aceita se o resultado for maioritariamente funcional e cumprir aproximadamente 70% dos critérios. Rejeita apenas se estiver partido, vazio, inseguro ou totalmente errado. Responde APENAS JSON válido: {"accepted":boolean,"score":number,"reason":"string","fixes":["string"]}. Não exijas perfeição.` },
     { role: "user", content: JSON.stringify({ criteria: plan.acceptance_criteria, requested_goal: plan.goal, candidate: result }) }
   ], 300);
   const verdict = parseJson(raw);
