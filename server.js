@@ -87,23 +87,30 @@ async function specialist(plan, previous = "", feedback = "") {
 
 async function inspector(plan, result) {
   const raw = await callModel([
-    { role: "system", content: `És a IA Fiscal. Aplica a Regra da Banana Torta: aceita se o resultado for maioritariamente funcional e cumprir aproximadamente 70% dos critérios. Rejeita apenas se estiver partido, vazio, inseguro ou totalmente errado. Responde APENAS JSON válido: {"accepted":boolean,"score":number,"reason":"string","fixes":["string"]}. Não exijas perfeição.` },
+    { role: "system", content: `És a IA Fiscal. Avalia o resultado de forma rigorosa. Só aceita se cumprir pelo menos 70% dos critérios. Responde APENAS JSON válido: {"accepted":boolean,"score":number,"reason":"string","fixes":["string"]}. A pontuação deve ser um número entre 0 e 100.` },
     { role: "user", content: JSON.stringify({ criteria: plan.acceptance_criteria, requested_goal: plan.goal, candidate: result }) }
   ], 300);
   const verdict = parseJson(raw);
-  if (typeof verdict.accepted !== "boolean" || typeof verdict.score !== "number") {
+  if (typeof verdict.accepted !== "boolean" || typeof verdict.score !== "number" || !Number.isFinite(verdict.score) || verdict.score < 0 || verdict.score > 100) {
     throw new Error("A IA Fiscal produziu uma avaliação inválida.");
   }
-  return verdict;
+  const accepted = verdict.accepted && verdict.score >= 70;
+  return {
+    ...verdict,
+    accepted,
+    reason: accepted ? verdict.reason : (verdict.score < 70 ? `Rejeitado: pontuação de ${verdict.score}/100, abaixo dos 70 necessários. ${verdict.reason || ""}`.trim() : verdict.reason)
+  };
 }
 
 async function runMegazord(task) {
   let plan;
   let planningFallback = false;
+  const errors = [];
   try {
     plan = await chief(task);
-  } catch {
+  } catch (error) {
     planningFallback = true;
+    errors.push({ stage: "chefe", message: error.message });
     plan = {
       goal: task,
       requirements: ["Cumprir o pedido do utilizador com uma solução simples e funcional."],
@@ -111,40 +118,56 @@ async function runMegazord(task) {
       acceptance_criteria: ["Resultado não vazio", "Resultado relacionado com o pedido", "Sem conteúdo perigoso ou manifestamente incorreto"]
     };
   }
+
   let candidate = "";
   let verdict = null;
   let attempts = 0;
   let feedback = "";
-  let lastError = "";
+  let fiscalError = "";
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     attempts = attempt;
     try {
       candidate = await specialist(plan, candidate, feedback);
+    } catch (error) {
+      errors.push({ stage: "especialista", attempt, message: error.message });
+      feedback = `Falha na tentativa ${attempt}: ${error.message}. Tenta produzir uma versão válida.`;
+      continue;
+    }
+
+    try {
       verdict = await inspector(plan, candidate);
       if (verdict.accepted) {
-        return { status: "accepted", plan, result: candidate, verdict, attempts, fallback: planningFallback };
+        return { status: "accepted", plan, result: candidate, verdict, attempts, fallback: planningFallback, errors };
       }
       feedback = verdict.fixes?.join("\n") || verdict.reason || "Corrige os problemas críticos.";
     } catch (error) {
-      lastError = error.message;
-      feedback = `Falha na tentativa ${attempt}: ${lastError}. Produz uma versão válida e simples.`;
+      fiscalError = error.message;
+      errors.push({ stage: "fiscal", attempt, message: error.message });
+      feedback = `A Fiscal falhou: ${error.message}. Revê e melhora o resultado.`;
     }
   }
 
   if (candidate.trim()) {
     return {
-      status: "best-effort", plan, result: candidate,
-      verdict: verdict || { accepted: false, score: 0, reason: lastError || "Limite de tentativas atingido.", fixes: [] },
-      attempts, fallback: planningFallback
+      status: "review-required",
+      plan,
+      result: candidate,
+      verdict: verdict || { accepted: false, score: 0, reason: `A Fiscal não conseguiu validar o resultado: ${fiscalError || "erro desconhecido"}`, fixes: [] },
+      attempts,
+      fallback: planningFallback,
+      errors
     };
   }
 
   return {
-    status: "fallback", plan,
-    result: `FALLBACK: não foi possível gerar o resultado com IA. Pedido: ${task}`,
-    verdict: { accepted: true, score: 0, reason: "Fallback simples após falhas do fornecedor IA.", fixes: [] },
-    attempts, fallback: true
+    status: "error",
+    plan,
+    result: "",
+    verdict: { accepted: false, score: 0, reason: "Não foi possível gerar um resultado. Nenhum fallback foi aprovado.", fixes: [] },
+    attempts,
+    fallback: true,
+    errors
   };
 }
 
