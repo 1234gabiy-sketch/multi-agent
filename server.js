@@ -98,7 +98,19 @@ async function inspector(plan, result) {
 }
 
 async function runMegazord(task) {
-  const plan = await chief(task);
+  let plan;
+  let planningFallback = false;
+  try {
+    plan = await chief(task);
+  } catch {
+    planningFallback = true;
+    plan = {
+      goal: task,
+      requirements: ["Cumprir o pedido do utilizador com uma solução simples e funcional."],
+      output_format: "artefacto solicitado",
+      acceptance_criteria: ["Resultado não vazio", "Resultado relacionado com o pedido", "Sem conteúdo perigoso ou manifestamente incorreto"]
+    };
+  }
   let candidate = "";
   let verdict = null;
   let attempts = 0;
@@ -111,7 +123,7 @@ async function runMegazord(task) {
       candidate = await specialist(plan, candidate, feedback);
       verdict = await inspector(plan, candidate);
       if (verdict.accepted) {
-        return { status: "accepted", plan, result: candidate, verdict, attempts, fallback: false };
+        return { status: "accepted", plan, result: candidate, verdict, attempts, fallback: planningFallback };
       }
       feedback = verdict.fixes?.join("\n") || verdict.reason || "Corrige os problemas críticos.";
     } catch (error) {
@@ -124,7 +136,7 @@ async function runMegazord(task) {
     return {
       status: "best-effort", plan, result: candidate,
       verdict: verdict || { accepted: false, score: 0, reason: lastError || "Limite de tentativas atingido.", fixes: [] },
-      attempts, fallback: false
+      attempts, fallback: planningFallback
     };
   }
 
